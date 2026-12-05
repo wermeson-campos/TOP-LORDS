@@ -1,10 +1,12 @@
 {
   "name": "mr-bills-central",
-  "main": "server/worker.mjs",
+  "main": "server/oauth.mjs",
+  "compatibility_flags": ["nodejs_compat"],
   "compatibility_date": "2026-12-05",
   "workers_dev": true,
   "preview_urls": false,
-  "vars": {"ALLOWED_ORIGIN": "https://wermeson-campos.github.io"},
+  "vars": {"ALLOWED_ORIGIN": "https://wermeson-campos.github.io", "OAUTH_ORIGIN":"https://mr-bills-central.bot-orcamento-telegram.workers.dev"},
+  "kv_namespaces": [{"binding":"OAUTH_KV","id":"756bcffdf2fe4a4cb949fcac3322a4a7"}],
   "d1_databases": [{"binding":"DB","database_name":"mr-bills-central","database_id":"ace8096f-0394-457a-9c33-9bbf29830371"}],
   "triggers": {"crons":["0 6 * * *"]}
 }

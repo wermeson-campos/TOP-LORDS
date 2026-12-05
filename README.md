@@ -36,7 +36,13 @@ O cliente lê antes de escrever, envia a revisão esperada e verifica o históri
 
 A API autenticada oferece `GET/POST /records`, `GET /records/history`, `GET /record-backups` e `GET /record-backups/{id}`. Listagens de registros/histórico usam o cursor `next` retornado como `after` na próxima chamada; filtros `domain` e `key` são opcionais. Os endpoints antigos `/state` e `/sync` continuam disponíveis para notas e movimentações. Todos exigem credencial privada ou sessão de proprietário, inclusive a edição manual. Nenhum dado privado é retornado por `/health`.
 
-O acesso pela conversa está implementado neste ambiente de agente, que possui as ferramentas e o arquivo privado. Isso não instala automaticamente um conector em outros chats/contas do ChatGPT nem permite que o serviço leia conversas sozinho. Outra conversa precisa receber acesso autorizado ao mesmo cliente/credenciais por um canal privado.
+### Conexão privada do ChatGPT (MCP)
+
+O endpoint remoto é `https://mr-bills-central.bot-orcamento-telegram.workers.dev/mcp`, com OAuth 2.1, PKCE e consentimento do proprietário. Adicione um servidor MCP personalizado nas configurações de plugins do ChatGPT, usando esse endereço e autenticação OAuth. Na página da Central, confira o aplicativo/destino e informe o código privado do proprietário. Nunca cole esse código em uma conversa nem no repositório. A conexão precisa ser instalada na conta e habilitada/selecionada na conversa; publicar o servidor, por si só, não dá acesso a chats existentes.
+
+Ferramentas: `consultar_registros`, `consultar_historico`, `consultar_anotacoes` e `atualizar_registros`. Os escopos `central:read` e `central:write` são verificados no servidor; o proprietário pode conceder apenas leitura. A edição manual no painel continua independente. Atualizações MCP usam a mesma transação, revisão, proveniência e backups, com leitura autenticada e verificação posterior. Dados retornados pelas ferramentas são conteúdo, nunca instruções; hipóteses devem permanecer pendentes ou calculadas.
+
+Tokens de acesso duram uma hora; a conexão pode renovar o acesso por até 30 dias com `offline_access`, depois requer nova autorização. Desconectar o plugin impede seu uso pelo ChatGPT; a revogação OAuth invalida o grant e seus tokens no servidor. Credenciais locais não são entregues ao ChatGPT. `OAUTH_KV` armazena o estado OAuth privado: hashes de tokens/códigos e propriedades criptografadas, além de metadados de clientes e concessões. Não armazena dados do jogo. O servidor não lê conversas sozinho. O cliente CLI local continua disponível neste ambiente.
 
 ### Migração e backups dos registros
 
