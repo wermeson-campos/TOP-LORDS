@@ -1,0 +1,10 @@
+{
+  "name": "mr-bills-central",
+  "main": "server/worker.mjs",
+  "compatibility_date": "2026-12-05",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {"ALLOWED_ORIGIN": "https://wermeson-campos.github.io"},
+  "d1_databases": [{"binding":"DB","database_name":"mr-bills-central","database_id":"ace8096f-0394-457a-9c33-9bbf29830371"}],
+  "triggers": {"crons":["0 6 * * *"]}
+}
