@@ -2,11 +2,16 @@ const names={buildings:'Construções',research:'Pesquisa',inventory:'Inventári
 const statuses={confirmed:'Confirmado',historical:'Histórico',derived:'Calculado',pending:'Pendente'};
 let signature='';
 let editing=false;
+const internalFields=new Set(['construcao','registro_pesquisa','indice_movimentacoes']);
+const fieldNames={nivel:'Nível',quantidade:'Quantidade de edifícios',observacao:'Observação',velocidade_pesquisa_percentual:'Velocidade de pesquisa (%)',aceleracao_gratuita_minutos:'Aceleração gratuita (minutos)',proxima_melhoria:'Próxima melhoria',producao_por_hora_por_edificio:'Produção por hora, por edifício',limite_acumulacao_horas:'Limite de acumulação (horas)',saldo_atual_confirmado:'Saldo atual confirmado',saldo_confirmado:'Saldo confirmado',quantidade_historica:'Quantidade histórica',valor_unitario:'Valor unitário',capacidade_treino_por_quartel:'Capacidade de treino por quartel',nivel_soldados:'Nível dos soldados'};
+const fieldLabel=key=>fieldNames[key]||key.replaceAll('_',' ').replace(/^./,x=>x.toUpperCase());
+const displayDate=value=>new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
 function node(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
 function fields(value){
  const list=node('dl');
  for(const [key,v] of Object.entries(value)){
-  list.append(node('dt',key.replaceAll('_',' ')));
+  if(internalFields.has(key))continue;
+  list.append(node('dt',fieldLabel(key)));
   const detail=node('dd');
   if(v&&typeof v==='object'&&!Array.isArray(v))detail.append(fields(v));
   else detail.textContent=v===null?'Não informado':Array.isArray(v)?v.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' · '):typeof v==='number'?v.toLocaleString('pt-BR'):String(v);
@@ -16,11 +21,12 @@ function fields(value){
 function editFields(value,parent,path=''){
  const readers=[];
  for(const [key,v] of Object.entries(value)){
+  if(internalFields.has(key)){readers.push([key,()=>v]);continue}
   const full=path?path+' / '+key:key;
   if(v&&typeof v==='object'){
-   const group=node('fieldset'),legend=node('legend',key.replaceAll('_',' '));group.append(legend);parent.append(group);readers.push([key,editFields(v,group,full)]);
+   const group=node('fieldset'),legend=node('legend',fieldLabel(key));group.append(legend);parent.append(group);readers.push([key,editFields(v,group,full)]);
   }else{
-   const label=node('label',full.replaceAll('_',' ')),input=node(typeof v==='string'&&v.length>100?'textarea':'input');input.dataset.field=full;
+   const label=node('label',fieldLabel(key)),input=node(typeof v==='string'&&v.length>100?'textarea':'input');input.dataset.field=full;
    if(input.tagName==='INPUT'){input.type=typeof v==='number'?'number':typeof v==='boolean'?'checkbox':'text';if(input.type==='number')input.step='any'}
    if(typeof v==='boolean')input.checked=v;else input.value=v??'';
    if(v===null)input.placeholder='Não informado';
@@ -81,7 +87,7 @@ export async function refreshRecords(request){
    const button=node('button','Ver histórico'),history=node('div');
    button.onclick=async()=>{try{
     let rows=[],cursor='';do{const p=await request('/records/history?domain='+domain+'&key='+r.key+'&after='+cursor);rows.push(...p.history);cursor=p.next}while(cursor);
-    history.replaceChildren();for(const h of rows){const item=node('details');item.append(node('summary','Revisão '+h.revision+' · '+h.createdAt),node('p',h.source.note),fields(h.record.data));history.append(item)}
+    history.replaceChildren();for(const h of rows){const item=node('details');item.append(node('summary','Revisão '+h.revision+' · '+displayDate(h.createdAt)),node('p',h.source.note),fields(h.record.data));history.append(item)}
    }catch(e){history.textContent=e.message}};
    const edit=node('button','Editar');edit.onclick=()=>showEditor(r,card,request);
    card.append(edit,button,history);section.append(card);
