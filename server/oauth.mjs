@@ -10,8 +10,11 @@ async function authorize(req,env){
    const details=await oauth.describeConsent(request);
    const consent=await oauth.beginConsent(request);
    consent.headers.set('Content-Type','text/html; charset=utf-8');
-   consent.headers.set('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
-   consent.headers.set('Referrer-Policy','no-referrer');
+   // Chromium applies form-action to the OAuth 302 destination as well.
+   // parseAuthRequest already validated this client's exact callback URI.
+   const callbackOrigin=new URL(request.redirectUri).origin;
+   consent.headers.set('Content-Security-Policy',`default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${callbackOrigin}; frame-ancestors 'none'; base-uri 'none'`);
+   consent.headers.set('Referrer-Policy','same-origin');
    return new Response(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Conectar Central MR BILLS</title><style>body{font:18px system-ui;max-width:640px;margin:40px auto;padding:24px;background:#101725;color:#eee}input,button{font:inherit;padding:12px;margin:8px 0}input[type=password]{width:90%}button{cursor:pointer}label{display:block}</style><h1>Central MR BILLS</h1><p>Autorizar <strong>${escape(details.clientName)}</strong> a acessar seus registros privados?</p><p>Destino: <strong>${escape(details.redirectHost)}</strong>. ${details.clientDomain?'Domínio do aplicativo: '+escape(details.clientDomain):'O nome do aplicativo foi informado por ele e não é verificado.'}</p>${details.redirectIsLoopback?'<p>Destino local: continue apenas se você iniciou essa conexão no seu computador.</p>':''}<form method="post"><input type="hidden" name="handle" value="${escape(consent.handle)}"><label><input type="checkbox" name="scope" value="central:read" checked> Consultar dados e histórico</label><label><input type="checkbox" name="scope" value="central:write" checked> Atualizar dados com histórico e backups</label><label><input type="checkbox" name="scope" value="offline_access" checked> Manter a conexão entre conversas</label><label>Código privado do proprietário<input type="password" name="password" autocomplete="current-password" required maxlength="200"></label><p>As alterações ficam registradas. Você pode desconectar o aplicativo nas configurações do ChatGPT.</p><button name="decision" value="approve">Autorizar acesso</button> <button name="decision" value="deny" formnovalidate>Cancelar</button></form></html>`,{headers:consent.headers});
   }
   if(req.method!=='POST')return new Response(null,{status:405});
