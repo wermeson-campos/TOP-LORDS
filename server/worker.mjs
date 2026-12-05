@@ -1,4 +1,5 @@
 import {validateEntry} from '../sync-core.mjs';
+import {recordsRoute,recordSnapshot} from './records.mjs';
 const enc=new TextEncoder();
 async function digest(s){return new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)))}
 async function equal(a,b){const x=await digest(a),y=await digest(b);let d=0;for(let i=0;i<x.length;i++)d|=x[i]^y[i];return d===0}
@@ -24,7 +25,7 @@ export default {
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
   const path=new URL(req.url).pathname;
   try {
-   if(path==='/health'&&req.method==='GET')return out({ok:true,version:6});
+   if(path==='/health'&&req.method==='GET')return out({ok:true,version:7});
    if(path==='/login'&&req.method==='POST'){
     const ip=req.headers.get('CF-Connecting-IP')||'local',bucket=Math.floor(Date.now()/60000);
     const key=Array.from(await digest(ip+':'+bucket),x=>x.toString(16).padStart(2,'0')).join('');
@@ -36,6 +37,7 @@ export default {
     return out({token:payload+'.'+await hmac(env.SESSION_KEY,payload)});
    }
    const actor=await authorized(req,env);if(!actor)return out({error:'Entre para sincronizar'},401);
+   const recordsResponse=await recordsRoute(req,env,actor,out,body);if(recordsResponse)return recordsResponse;
    if(path==='/sync'&&req.method==='POST'){
     const data=await body(req);
     if(!Array.isArray(data.entries)||data.entries.length>40)return out({error:'Envie até 40 registros por lote'},400);
@@ -58,7 +60,7 @@ export default {
     const row=await env.DB.prepare('SELECT * FROM backups WHERE id=?').bind(Number(path.split('/')[2])).first();return row?out({version:6,entries:JSON.parse(row.payload),created_at:row.created_at}):out({error:'Backup não encontrado'},404);
    }
    return out({error:'Rota não encontrada'},404);
-  }catch(e){return out({error:e.message?.includes('NOT NULL')?'Conflito de registro; lote não aplicado':'Não foi possível processar o pedido; dados anteriores preservados'},400)}
+  }catch(e){if(/revision_conflict|NOT NULL/.test(e.message||''))return out({error:'Conflito de revisão ou identificador; releia o registro. Nenhuma alteração do lote foi aplicada.'},409);return out({error:'Não foi possível processar o pedido; dados anteriores preservados'},400)}
  },
- async scheduled(event,env){await env.DB.batch([snapshot(env.DB,'daily'),env.DB.prepare('DELETE FROM attempts WHERE expires<?').bind(Math.floor(Date.now()/60000)),env.DB.prepare("DELETE FROM backups WHERE id NOT IN (SELECT id FROM backups ORDER BY id DESC LIMIT 500) AND created_at<datetime('now','-30 days')")])}
+ async scheduled(event,env){await env.DB.batch([snapshot(env.DB,'daily'),recordSnapshot(env.DB,'daily'),env.DB.prepare('DELETE FROM attempts WHERE expires<?').bind(Math.floor(Date.now()/60000)),env.DB.prepare("DELETE FROM backups WHERE id NOT IN (SELECT id FROM backups ORDER BY id DESC LIMIT 500) AND created_at<datetime('now','-30 days')"),env.DB.prepare("DELETE FROM record_backups WHERE id NOT IN (SELECT id FROM record_backups ORDER BY id DESC LIMIT 500) AND created_at<datetime('now','-30 days')")])}
 };

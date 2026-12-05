@@ -16,6 +16,34 @@ Importações v5/v6 são aditivas, preservando os registros existentes. Entradas
 
 O agente usa `server/chat-update.mjs` com um arquivo de operações e credenciais privadas externas ao repositório. O endpoint exige `CHAT_KEY`; não é uma automação que lê conversas sozinho. Cada atualização solicitada no chat é enviada pelo agente, com ID estável para repetição segura. Novos fatos estratégicos podem ser registrados como notas privadas; alterações do resumo histórico exigem edição explícita do HTML público.
 
+## Registros privados estruturados e edição manual
+
+A seção **Dados atuais** consulta construções, pesquisa, inventário, heróis, tropas e eventos após entrar. Cada registro mostra a data de referência e se é confirmado, histórico, calculado ou pendente. O botão **Editar** permite alterar os campos, salvar e consultar versões anteriores em **Ver histórico**. Para um grupo de edifícios, o nível e os atributos descrevem o grupo inteiro; se apenas um evoluir, peça na conversa para separar esse edifício em outro registro, preservando os demais.
+
+As torres têm registros de pesquisa individuais, sem somar ou reaplicar suas velocidades. Os dados estruturados não são gravados no HTML nem no cache persistente do navegador. Sair remove essa seção da tela; o histórico local antigo mantém o comportamento descrito acima. Uma atualização periódica não substitui um formulário aberto. Conflitos mantêm os campos digitados e pedem releitura. O histórico registra a origem `chat` ou `painel`.
+
+Ferramentas locais do agente (o arquivo de credenciais deve ficar fora do repositório):
+
+```sh
+node server/chat-records.mjs list /caminho/privado/credenciais.json
+node server/chat-records.mjs list /caminho/privado/credenciais.json research
+node server/chat-records.mjs history /caminho/privado/credenciais.json buildings chave-do-edificio
+node server/chat-records.mjs legacy /caminho/privado/credenciais.json
+node server/chat-update.mjs /caminho/privado/operacoes.json /caminho/privado/credenciais.json
+```
+
+O cliente lê antes de escrever, envia a revisão esperada e verifica o histórico e a projeção após salvar. Um arquivo estruturado tem `operations`, com objetos contendo `id` estável, `domain`, `key`, `expectedRevision`, `record` (`label`, `observedOn`, `status`, `data`) e `source` (`entryIds`, `note`). A atualização substitui o registro completo: preserve os campos não alterados. Não incremente a revisão automaticamente após conflito; releia e reconcilie com o pedido do usuário. Até 20 operações por lote atômico. O mesmo ID/conteúdo pode ser repetido com segurança; ID repetido com conteúdo diferente é recusado.
+
+A API autenticada oferece `GET/POST /records`, `GET /records/history`, `GET /record-backups` e `GET /record-backups/{id}`. Listagens de registros/histórico usam o cursor `next` retornado como `after` na próxima chamada; filtros `domain` e `key` são opcionais. Os endpoints antigos `/state` e `/sync` continuam disponíveis para notas e movimentações. Todos exigem credencial privada ou sessão de proprietário, inclusive a edição manual. Nenhum dado privado é retornado por `/health`.
+
+O acesso pela conversa está implementado neste ambiente de agente, que possui as ferramentas e o arquivo privado. Isso não instala automaticamente um conector em outros chats/contas do ChatGPT nem permite que o serviço leia conversas sozinho. Outra conversa precisa receber acesso autorizado ao mesmo cliente/credenciais por um canal privado.
+
+### Migração e backups dos registros
+
+`server/records.sql` é uma migração aditiva já aplicada à produção; conserva `entries` e os backups anteriores. Registros estruturados ficam em `records`, com versões em `record_history`. O gatilho transacional rejeita revisão desatualizada, e o lote inteiro é revertido. Cópias são criadas antes/depois das alterações e diariamente, com a mesma retenção dos backups antigos. O painel permite baixá-las autenticado.
+
+Recuperação não destrutiva: leia uma cópia ou versão anterior, compare com o registro atual e, após autorização para a restauração, envie o conteúdo antigo como nova operação usando a revisão atual e uma justificativa de recuperação. Não remova o histórico. Os backups estruturados não usam o importador legado de movimentações; sua recuperação passa pelo cliente autenticado, com controle de revisão.
+
 ## Segurança e operação
 
 - `ACCESS_KEY`, `CHAT_KEY` e `SESSION_KEY`: apenas Cloudflare Secrets e cópia privada do proprietário. Código de acesso aleatório de alta entropia; sessões assinadas; limite de tentativas de login por IP/minuto. Uma identidade de proprietário, sem cadastro público.
