@@ -1,5 +1,5 @@
 import {legacyEntries,mergeEntries,toLegacy,validateEntry} from './sync-core.mjs';
-import {refreshRecords,clearRecords} from './records-ui.mjs';
+import {refreshRecords,clearRecords} from './records-ui.mjs?v=20261206-1';
 const API='https://mr-bills-central.bot-orcamento-telegram.workers.dev';
 const CACHE='tl-v6-central', TOKEN='tl-v6-session';
 const byId=id=>document.getElementById(id);
@@ -32,25 +32,25 @@ async function request(path,options={}){
  if(response.status===401){token='';localStorage.removeItem(TOKEN);byId('sync-login').hidden=false;clearRecords()}
  if(!response.ok)throw Error(data.error||'Falha na conexão');return data;
 }
+async function syncLegacy(){
+ if(!ready)throw Error('Histórico local indisponível; dados privados continuam acessíveis');
+ while(pending.length){
+  const result=await request('/sync',{method:'POST',body:JSON.stringify({entries:pending.slice(0,40)})});
+  const accepted=new Set(result.accepted);await locked(()=>{pending=pending.filter(e=>!accepted.has(e.id))});
+ }
+ let page;do{page=await request('/state?after='+cursor);await locked(()=>{entries=mergeEntries(entries,page.entries);cursor=Math.max(cursor,page.cursor)})}while(page.more);
+ render();
+}
 async function sync(){
- if(!ready||running)return;
+ if(running)return;
  if(!token){status('Dados preservados neste dispositivo. Entre para sincronizar.');return}
  running=true;status('Sincronizando…');
  try{
-  while(pending.length){
-   const batch=pending.slice(0,40),result=await request('/sync',{method:'POST',body:JSON.stringify({entries:batch})});
-   const accepted=new Set(result.accepted);await locked(()=>{pending=pending.filter(e=>!accepted.has(e.id))});
-  }
-  let page;
-  do{
-   page=await request('/state?after='+cursor);
-   await locked(()=>{entries=mergeEntries(entries,page.entries);cursor=Math.max(cursor,page.cursor)});
-  }while(page.more);
-  render();byId('sync-login').hidden=true;
-  await refreshRecords(request);
-  status('Sincronizado em '+new Date().toLocaleTimeString('pt-BR')+' · PC e iPhone');
- }catch(e){status('Sincronização pendente: '+e.message);render()}
- finally{running=false}
+  const results=await Promise.allSettled([refreshRecords(request),syncLegacy()]);
+  if(token)byId('sync-login').hidden=true;
+  const errors=results.map((r,i)=>r.status==='rejected'?(i===0?'Registros privados: ':'Histórico: ')+r.reason.message:null).filter(Boolean);
+  status(errors.length?errors.join(' · '):'Sincronizado em '+new Date().toLocaleTimeString('pt-BR')+' · PC e iPhone');
+ }finally{running=false}
 }
 function download(value,name){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function perform(fn){return async()=>{try{await fn()}catch(e){status(e.message)}}}
@@ -92,15 +92,17 @@ byId('sync-backups').onclick=perform(async()=>{
  for(const b of structured.backups){const button=document.createElement('button');button.textContent='Baixar registros estruturados '+b.created_at;button.onclick=perform(async()=>download(await request('/record-backups/'+b.id),'mr-bills-registros-'+b.id+'.json'));container.append(button,document.createElement('br'))}
 });
 async function initialize(){
+ token=localStorage.getItem(TOKEN)||'';
  try{
   const raw=localStorage.getItem(CACHE);
   if(raw){const c=JSON.parse(raw);if(c.version!==6||!Array.isArray(c.entries)||!Array.isArray(c.pending)||!Number.isSafeInteger(c.cursor)||c.cursor<0)throw Error('Cópia local inválida');entries=mergeEntries(c.entries);pending=mergeEntries(c.pending);cursor=c.cursor}
   const legacy=localStorage.getItem('tl-v5-20261204');
   if(legacy){const imported=await legacyEntries(JSON.parse(legacy));const ids=new Set(entries.map(e=>e.id));pending=mergeEntries(pending,imported.filter(e=>!ids.has(e.id)));entries=mergeEntries(entries,imported)}
   persist();token=localStorage.getItem(TOKEN)||'';ready=true;render();await sync();
- }catch(e){status('Não foi possível preparar a sincronização: '+e.message+'. Os dados originais não foram apagados.');byId('move').disabled=byId('addnote').disabled=true}
+ }catch(e){status('Não foi possível preparar a sincronização: '+e.message+'. Os dados originais não foram apagados.');byId('move').disabled=byId('addnote').disabled=true;await sync()}
 }
 window.addEventListener('online',()=>sync());
+window.addEventListener('focus',()=>sync());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void sync()});
 // Another tab may have saved pending records; merge them before any network write.
 window.addEventListener('storage',event=>{
