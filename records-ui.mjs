@@ -81,7 +81,7 @@ function setup(){
   const target=targets[domain];
   if(target!==root){
    const old=node('details');old.className='historical-reference';old.append(node('summary','Referência histórica e ferramentas anteriores'));
-   for(const child of [...target.children])if(child.tagName!=='H2')old.append(child);
+   for(const child of [...target.children])if(!child.matches('h2,.section-toggle'))old.append(child);
    target.append(old);
   }
   const section=node('div');section.id='live-'+domain;section.className='live-domain';

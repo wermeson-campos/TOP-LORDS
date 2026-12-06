@@ -1,5 +1,5 @@
 import {legacyEntries,mergeEntries,toLegacy,validateEntry} from './sync-core.mjs';
-import {refreshRecords,clearRecords} from './records-ui.mjs?v=20261206-1';
+import {refreshRecords,clearRecords} from './records-ui.mjs?v=20261206-2';
 const API='https://mr-bills-central.bot-orcamento-telegram.workers.dev';
 const CACHE='tl-v6-central', TOKEN='tl-v6-session';
 const byId=id=>document.getElementById(id);
